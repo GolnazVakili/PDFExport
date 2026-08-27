@@ -101,39 +101,67 @@ public static class PdfExportService
     public static string BuildDocumentName(ViewSheet sheet, FileNameOptions? options = null)
     {
         options ??= new FileNameOptions();
+        IList<FileNamePart> parts = options.Parts.Count > 0
+            ? options.Parts
+            : FileNameOptions.CreateDefaultParts();
+
+        var included = new List<(string Value, string Separator)>();
+        foreach (FileNamePart part in parts)
+        {
+            if (string.IsNullOrWhiteSpace(part.ParameterName))
+            {
+                continue;
+            }
+
+            string value = GetSheetParameterValue(sheet, part.ParameterName);
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                continue;
+            }
+
+            included.Add((value, part.Separator ?? string.Empty));
+        }
+
+        if (included.Count == 0)
+        {
+            return string.IsNullOrWhiteSpace(sheet.Name)
+                ? (sheet.SheetNumber ?? "Sheet")
+                : sheet.Name;
+        }
+
+        var builder = new StringBuilder();
+        for (int i = 0; i < included.Count; i++)
+        {
+            builder.Append(included[i].Value);
+            if (i < included.Count - 1)
+            {
+                builder.Append(included[i].Separator);
+            }
+        }
+
+        return builder.ToString();
+    }
+
+    public static string GetSheetParameterValue(ViewSheet sheet, string parameterName)
+    {
+        if (parameterName.Equals("Sheet Name", StringComparison.OrdinalIgnoreCase))
+        {
+            return sheet.Name ?? string.Empty;
+        }
+
         Document doc = sheet.Document;
         Element? projectInfo = doc.ProjectInformation;
+        bool fromProject = parameterName is "Program_Code" or "Sub-Program_Code" or "Originator" or "Project Location";
+        string value = fromProject
+            ? GetValue(projectInfo, sheet, parameterName)
+            : GetValue(sheet, projectInfo, parameterName);
 
-        string program = options.ProgramCode ? GetValue(projectInfo, sheet, "Program_Code") : string.Empty;
-        string subProgram = options.SubProgramCode ? GetValue(projectInfo, sheet, "Sub-Program_Code") : string.Empty;
-        string originator = options.Originator ? GetValue(projectInfo, sheet, "Originator") : string.Empty;
-        string location = options.ProjectLocation ? GetValue(projectInfo, sheet, "Project Location") : string.Empty;
-        string discipline = options.DisciplineOriginatorCode ? GetValue(sheet, projectInfo, "Discipline Originator_Code") : string.Empty;
-        string subDiscipline = options.SubDisciplineOriginatorCode ? GetValue(sheet, projectInfo, "Sub-Discipline Orginator_Code") : string.Empty;
-        string documentType = options.DocumentType ? GetValue(sheet, projectInfo, "Document Type") : string.Empty;
-        string sheetNumber = options.SheetNumber ? GetValue(sheet, projectInfo, "Sheet Number") : string.Empty;
-        if (options.SheetNumber && string.IsNullOrWhiteSpace(sheetNumber))
+        if (parameterName.Equals("Sheet Number", StringComparison.OrdinalIgnoreCase) && string.IsNullOrWhiteSpace(value))
         {
-            sheetNumber = sheet.SheetNumber ?? string.Empty;
+            return sheet.SheetNumber ?? string.Empty;
         }
 
-        string title = string.Concat(
-            options.DrawingTitleLine1 ? GetValue(sheet, null, "Drawing Title_Line1") : string.Empty,
-            options.DrawingTitleLine2 ? GetValue(sheet, null, "Drawing Title_Line2") : string.Empty,
-            options.DrawingTitleLine3 ? GetValue(sheet, null, "Drawing Title_Line3") : string.Empty).Trim();
-
-        string projectPart = JoinDashed(program, subProgram, originator, location);
-        string sheetPart = string.Concat(discipline, subDiscipline);
-        string combined = JoinDashed(projectPart, sheetPart, documentType, sheetNumber, title);
-
-        if (!string.IsNullOrWhiteSpace(combined))
-        {
-            return combined;
-        }
-
-        return string.IsNullOrWhiteSpace(sheet.Name)
-            ? (sheet.SheetNumber ?? "Sheet")
-            : sheet.Name;
+        return value;
     }
 
     public static string BuildDrawingTitle(ViewSheet sheet)
@@ -142,11 +170,6 @@ public static class PdfExportService
             GetValue(sheet, null, "Drawing Title_Line1"),
             GetValue(sheet, null, "Drawing Title_Line2"),
             GetValue(sheet, null, "Drawing Title_Line3")).Trim();
-    }
-
-    private static string JoinDashed(params string[] parts)
-    {
-        return string.Join("-", parts.Where(part => !string.IsNullOrWhiteSpace(part)));
     }
 
     private static string GetValue(Element? primary, Element? secondary, string parameterName)

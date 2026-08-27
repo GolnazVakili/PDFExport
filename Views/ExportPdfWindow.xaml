@@ -69,41 +69,135 @@
             </TabItem>
 
             <TabItem Header="File Name">
-                <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <StackPanel Margin="16">
-                        <TextBlock FontWeight="SemiBold" FontSize="14" Margin="0,0,0,8" Text="Create each sheet file name" />
-                        <TextBlock TextWrapping="Wrap"
-                                   Margin="0,0,0,14"
-                                   Foreground="#333"
-                                   Text="Check the parameters to include. Checked values are joined with a hyphen. Discipline and Sub-Discipline are combined (ELE + 0 = ELE0)." />
+                <DockPanel Margin="16">
+                    <TextBlock DockPanel.Dock="Top"
+                               FontWeight="SemiBold"
+                               FontSize="14"
+                               Margin="0,0,0,8"
+                               Text="Create each sheet file name" />
+                    <TextBlock DockPanel.Dock="Top"
+                               TextWrapping="Wrap"
+                               Margin="0,0,0,12"
+                               Foreground="#333"
+                               Text="Load a shared parameter file, pick a group for the Parameter dropdown, then add rows." />
 
-                        <TextBlock FontWeight="SemiBold" Margin="0,0,0,6" Text="Project Information" />
-                        <CheckBox x:Name="OptProgramCode" Content="Program_Code" IsChecked="True" Margin="0,0,0,4" Click="FileNameOption_Changed" />
-                        <CheckBox x:Name="OptSubProgramCode" Content="Sub-Program_Code" IsChecked="True" Margin="0,0,0,4" Click="FileNameOption_Changed" />
-                        <CheckBox x:Name="OptOriginator" Content="Originator" IsChecked="True" Margin="0,0,0,4" Click="FileNameOption_Changed" />
-                        <CheckBox x:Name="OptProjectLocation" Content="Project Location" IsChecked="True" Margin="0,0,0,14" Click="FileNameOption_Changed" />
+                    <Grid DockPanel.Dock="Top" Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="Shared parameter file"
+                                   VerticalAlignment="Center"
+                                   Margin="0,0,8,0" />
+                        <TextBox x:Name="SharedParameterPathBox"
+                                 Grid.Column="1"
+                                 Height="30"
+                                 VerticalContentAlignment="Center"
+                                 Padding="6,0"
+                                 IsReadOnly="True" />
+                        <Button Grid.Column="2"
+                                Content="Browse..."
+                                Margin="8,0,0,0"
+                                Click="BrowseSharedParameter_Click" />
+                    </Grid>
 
-                        <TextBlock FontWeight="SemiBold" Margin="0,0,0,6" Text="Sheet" />
-                        <CheckBox x:Name="OptDiscipline" Content="Discipline Originator_Code" IsChecked="True" Margin="0,0,0,4" Click="FileNameOption_Changed" />
-                        <CheckBox x:Name="OptSubDiscipline" Content="Sub-Discipline Orginator_Code" IsChecked="True" Margin="0,0,0,4" Click="FileNameOption_Changed" />
-                        <CheckBox x:Name="OptDocumentType" Content="Document Type" IsChecked="True" Margin="0,0,0,4" Click="FileNameOption_Changed" />
-                        <CheckBox x:Name="OptSheetNumber" Content="Sheet Number" IsChecked="True" Margin="0,0,0,14" Click="FileNameOption_Changed" />
+                    <Grid DockPanel.Dock="Top" Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="Group"
+                                   VerticalAlignment="Center"
+                                   Margin="0,0,8,0" />
+                        <ComboBox x:Name="SharedParameterGroupCombo"
+                                  Grid.Column="1"
+                                  Height="30"
+                                  DisplayMemberPath="Name"
+                                  SelectionChanged="SharedParameterGroup_SelectionChanged" />
+                    </Grid>
 
-                        <TextBlock FontWeight="SemiBold" Margin="0,0,0,6" Text="Drawing title" />
-                        <CheckBox x:Name="OptTitle1" Content="Drawing Title_Line1" Margin="0,0,0,4" Click="FileNameOption_Changed" />
-                        <CheckBox x:Name="OptTitle2" Content="Drawing Title_Line2" Margin="0,0,0,4" Click="FileNameOption_Changed" />
-                        <CheckBox x:Name="OptTitle3" Content="Drawing Title_Line3" Margin="0,0,0,14" Click="FileNameOption_Changed" />
+                    <Button DockPanel.Dock="Bottom"
+                            Content="Apply to all sheets"
+                            HorizontalAlignment="Left"
+                            Margin="0,12,0,0"
+                            Click="ApplyFileNames_Click" />
 
-                        <TextBlock FontWeight="SemiBold" Margin="0,0,0,6" Text="Preview" />
-                        <Border Background="#EEE" Padding="12" BorderBrush="#DDD" BorderThickness="1" Margin="0,0,0,12">
+                    <Border DockPanel.Dock="Bottom"
+                            Background="#EEE"
+                            Padding="12"
+                            BorderBrush="#DDD"
+                            BorderThickness="1"
+                            Margin="0,12,0,0">
+                        <StackPanel>
+                            <TextBlock FontWeight="SemiBold" Margin="0,0,0,4" Text="Preview" />
                             <TextBlock x:Name="FileNamePreview" TextWrapping="Wrap" Foreground="#333" Text="Add sheets to see a file name preview." />
-                        </Border>
+                        </StackPanel>
+                    </Border>
 
-                        <Button Content="Apply to all sheets"
-                                HorizontalAlignment="Left"
-                                Click="ApplyFileNames_Click" />
-                    </StackPanel>
-                </ScrollViewer>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <StackPanel>
+                            <Grid Margin="0,0,0,6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="120" />
+                                    <ColumnDefinition Width="40" />
+                                    <ColumnDefinition Width="40" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Parameter" FontWeight="SemiBold" />
+                                <TextBlock Grid.Column="1" Text="Separator" FontWeight="SemiBold" />
+                            </Grid>
+                            <ItemsControl x:Name="FileNameRows">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Margin="0,0,0,8">
+                                            <Grid.Resources>
+                                                <CollectionViewSource x:Key="ParameterChoices"
+                                                                      Source="{Binding DataContext.AvailableParameters, RelativeSource={RelativeSource AncestorType=Window}}" />
+                                            </Grid.Resources>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="120" />
+                                                <ColumnDefinition Width="40" />
+                                                <ColumnDefinition Width="40" />
+                                            </Grid.ColumnDefinitions>
+                                            <ComboBox ItemsSource="{Binding Source={StaticResource ParameterChoices}}"
+                                                      SelectedItem="{Binding ParameterName, UpdateSourceTrigger=PropertyChanged}"
+                                                      IsSynchronizedWithCurrentItem="False"
+                                                      Height="30"
+                                                      VerticalContentAlignment="Center"
+                                                      Margin="0,0,8,0" />
+                                            <ComboBox Grid.Column="1"
+                                                      IsEditable="True"
+                                                      IsSynchronizedWithCurrentItem="False"
+                                                      ItemsSource="{Binding DataContext.AvailableSeparators, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                      Text="{Binding Separator, UpdateSourceTrigger=LostFocus}"
+                                                      Height="30"
+                                                      VerticalContentAlignment="Center"
+                                                      Margin="0,0,8,0" />
+                                            <Button Grid.Column="2"
+                                                    Content="+"
+                                                    MinWidth="32"
+                                                    Padding="0"
+                                                    Margin="0,0,4,0"
+                                                    Tag="{Binding}"
+                                                    Click="AddFileNameRow_Click"
+                                                    ToolTip="Add a parameter row after this one" />
+                                            <Button Grid.Column="3"
+                                                    Content="-"
+                                                    MinWidth="32"
+                                                    Padding="0"
+                                                    Margin="0"
+                                                    Tag="{Binding}"
+                                                    Click="RemoveFileNameRow_Click"
+                                                    ToolTip="Remove this row" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </ScrollViewer>
+                </DockPanel>
             </TabItem>
 
             <TabItem Header="Export" x:Name="DestinationTab">

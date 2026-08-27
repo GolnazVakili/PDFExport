@@ -1,6 +1,9 @@
 using System.Collections.ObjectModel;
+using System.Collections.Specialized;
+using System.ComponentModel;
 using System.IO;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Threading;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
@@ -15,16 +18,33 @@ public partial class ExportPdfWindow : Window
     private readonly UIDocument _uidoc;
     private readonly Document _doc;
     private readonly ObservableCollection<SheetExportItem> _sheets = [];
+    private readonly ObservableCollection<FileNamePart> _fileNameParts;
     private readonly List<PdfSetupChoice> _pdfSetups;
     private readonly List<DwgSetupChoice> _dwgSetups;
+
+    private readonly ObservableCollection<string> _availableParameters = new(FileNameOptions.AvailableParameters);
+    private IReadOnlyList<SharedParameterGroup> _sharedParameterGroups = [];
+    private bool _updatingParameterList;
+
+    public ObservableCollection<string> AvailableParameters => _availableParameters;
+    public IReadOnlyList<string> AvailableSeparators => FileNameOptions.AvailableSeparators;
 
     public ExportPdfWindow(UIDocument uidoc)
     {
         InitializeComponent();
+        DataContext = this;
         _uidoc = uidoc;
         _doc = uidoc.Document;
         _pdfSetups = PdfExportService.GetModelSetups(_doc).ToList();
         _dwgSetups = PdfExportService.GetDwgSetups(_doc).ToList();
+        _fileNameParts = new ObservableCollection<FileNamePart>(FileNameOptions.CreateDefaultParts());
+        foreach (FileNamePart part in _fileNameParts)
+        {
+            part.PropertyChanged += FileNamePart_Changed;
+        }
+
+        _fileNameParts.CollectionChanged += FileNameParts_CollectionChanged;
+        FileNameRows.ItemsSource = _fileNameParts;
 
         SheetsGrid.ItemsSource = _sheets;
         BindSetupsForCurrentFormat();
@@ -42,6 +62,7 @@ public partial class ExportPdfWindow : Window
         };
         UpdateSummary();
         UpdateFileNamePreview();
+        LoadLastSharedParameterFile();
     }
 
     private void AddSheets_Click(object sender, RoutedEventArgs e)
@@ -212,7 +233,7 @@ public partial class ExportPdfWindow : Window
 
         if (string.IsNullOrWhiteSpace(DestinationBox.Text) || !Directory.Exists(DestinationBox.Text))
         {
-            MainTabs.SelectedIndex = 1;
+            MainTabs.SelectedIndex = 2;
             MessageBox.Show(this, "Choose a destination folder on the Export tab.", "PDF/DWG Exporter", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
@@ -221,14 +242,14 @@ public partial class ExportPdfWindow : Window
         {
             if (SetupCombo.SelectedItem is not DwgSetupChoice)
             {
-                MainTabs.SelectedIndex = 1;
+                MainTabs.SelectedIndex = 2;
                 MessageBox.Show(this, "Select a DWG setup from this model.", "PDF/DWG Exporter", MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
         }
         else if (SetupCombo.SelectedItem is not PdfSetupChoice)
         {
-            MainTabs.SelectedIndex = 1;
+            MainTabs.SelectedIndex = 2;
             MessageBox.Show(this, "Select a PDF setup from this model.", "PDF/DWG Exporter", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
@@ -353,23 +374,197 @@ public partial class ExportPdfWindow : Window
     {
         return new FileNameOptions
         {
-            ProgramCode = OptProgramCode.IsChecked == true,
-            SubProgramCode = OptSubProgramCode.IsChecked == true,
-            Originator = OptOriginator.IsChecked == true,
-            ProjectLocation = OptProjectLocation.IsChecked == true,
-            DisciplineOriginatorCode = OptDiscipline.IsChecked == true,
-            SubDisciplineOriginatorCode = OptSubDiscipline.IsChecked == true,
-            DocumentType = OptDocumentType.IsChecked == true,
-            SheetNumber = OptSheetNumber.IsChecked == true,
-            DrawingTitleLine1 = OptTitle1.IsChecked == true,
-            DrawingTitleLine2 = OptTitle2.IsChecked == true,
-            DrawingTitleLine3 = OptTitle3.IsChecked == true
+            Parts = _fileNameParts.ToList()
         };
     }
 
-    private void FileNameOption_Changed(object sender, RoutedEventArgs e)
+    private void BrowseSharedParameter_Click(object sender, RoutedEventArgs e)
     {
-        if (!IsLoaded)
+        var dialog = new OpenFileDialog
+        {
+            Title = "Select shared parameter file",
+            Filter = "Shared parameter files (*.txt)|*.txt|All files (*.*)|*.*",
+            CheckFileExists = true
+        };
+
+        if (!string.IsNullOrWhiteSpace(SharedParameterPathBox.Text) && File.Exists(SharedParameterPathBox.Text))
+        {
+            dialog.InitialDirectory = Path.GetDirectoryName(SharedParameterPathBox.Text);
+            dialog.FileName = SharedParameterPathBox.Text;
+        }
+
+        if (dialog.ShowDialog(this) == true)
+        {
+            LoadSharedParameterFile(dialog.FileName, preferredGroup: null);
+        }
+    }
+
+    private void LoadLastSharedParameterFile()
+    {
+        (string? path, string? group) = LastSharedParameterStore.Load();
+        if (!string.IsNullOrWhiteSpace(path))
+        {
+            LoadSharedParameterFile(path, group);
+        }
+    }
+
+    private void LoadSharedParameterFile(string path, string? preferredGroup)
+    {
+        try
+        {
+            _sharedParameterGroups = SharedParameterFileParser.Parse(path);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(
+                this,
+                $"Could not read the shared parameter file.\n{ex.Message}",
+                "PDF/DWG Exporter",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+            return;
+        }
+
+        SharedParameterPathBox.Text = path;
+        SharedParameterGroupCombo.ItemsSource = _sharedParameterGroups;
+        if (_sharedParameterGroups.Count == 0)
+        {
+            MessageBox.Show(this, "No parameter groups were found in that file.", "PDF/DWG Exporter", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        SharedParameterGroup? selected = _sharedParameterGroups.FirstOrDefault(group =>
+            preferredGroup is not null
+            && group.Name.Equals(preferredGroup, StringComparison.OrdinalIgnoreCase));
+
+        SharedParameterGroupCombo.SelectedItem = selected ?? _sharedParameterGroups.FirstOrDefault();
+        LastSharedParameterStore.Save(path, (SharedParameterGroupCombo.SelectedItem as SharedParameterGroup)?.Name);
+    }
+
+    private void SharedParameterGroup_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (SharedParameterGroupCombo.SelectedItem is not SharedParameterGroup group)
+        {
+            return;
+        }
+
+        SetAvailableParameters(group.Parameters);
+        if (!string.IsNullOrWhiteSpace(SharedParameterPathBox.Text))
+        {
+            LastSharedParameterStore.Save(SharedParameterPathBox.Text, group.Name);
+        }
+
+        RefreshDocumentNames();
+        UpdateFileNamePreview();
+    }
+
+    private void SetAvailableParameters(IEnumerable<string> groupParameters)
+    {
+        var names = groupParameters
+            .Where(name => !string.IsNullOrWhiteSpace(name))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        foreach (string extra in new[] { "Sheet Number", "Sheet Name" })
+        {
+            if (!names.Contains(extra, StringComparer.OrdinalIgnoreCase))
+            {
+                names.Add(extra);
+            }
+        }
+
+        List<string> previous = _fileNameParts.Select(part => part.ParameterName).ToList();
+        foreach (string selected in previous.Where(name => !string.IsNullOrWhiteSpace(name)))
+        {
+            if (!names.Contains(selected, StringComparer.OrdinalIgnoreCase))
+            {
+                names.Add(selected);
+            }
+        }
+
+        _updatingParameterList = true;
+        try
+        {
+            _availableParameters.Clear();
+            foreach (string name in names)
+            {
+                _availableParameters.Add(name);
+            }
+
+            for (int i = 0; i < _fileNameParts.Count && i < previous.Count; i++)
+            {
+                if (!string.IsNullOrWhiteSpace(previous[i]))
+                {
+                    _fileNameParts[i].ParameterName = previous[i];
+                }
+            }
+        }
+        finally
+        {
+            _updatingParameterList = false;
+        }
+    }
+
+    private void AddFileNameRow_Click(object sender, RoutedEventArgs e)
+    {
+        int index = _fileNameParts.Count;
+        if (sender is Button { Tag: FileNamePart current })
+        {
+            int currentIndex = _fileNameParts.IndexOf(current);
+            if (currentIndex >= 0)
+            {
+                index = currentIndex + 1;
+            }
+        }
+
+        var part = new FileNamePart
+        {
+            ParameterName = _availableParameters.FirstOrDefault() ?? FileNameOptions.AvailableParameters[0],
+            Separator = "-"
+        };
+        _fileNameParts.Insert(index, part);
+        RefreshDocumentNames();
+        UpdateFileNamePreview();
+    }
+
+    private void RemoveFileNameRow_Click(object sender, RoutedEventArgs e)
+    {
+        if (_fileNameParts.Count <= 1)
+        {
+            return;
+        }
+
+        if (sender is Button { Tag: FileNamePart current })
+        {
+            _fileNameParts.Remove(current);
+            RefreshDocumentNames();
+            UpdateFileNamePreview();
+        }
+    }
+
+    private void FileNameParts_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        if (e.NewItems is not null)
+        {
+            foreach (FileNamePart part in e.NewItems.OfType<FileNamePart>())
+            {
+                part.PropertyChanged += FileNamePart_Changed;
+            }
+        }
+
+        if (e.OldItems is not null)
+        {
+            foreach (FileNamePart part in e.OldItems.OfType<FileNamePart>())
+            {
+                part.PropertyChanged -= FileNamePart_Changed;
+            }
+        }
+    }
+
+    private void FileNamePart_Changed(object? sender, PropertyChangedEventArgs e)
+    {
+        if (!IsLoaded || _updatingParameterList)
         {
             return;
         }
