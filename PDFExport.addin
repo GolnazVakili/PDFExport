@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RevitAddIns>
+  <AddIn Type="Application">
+    <Name>PDF/DWG Exporter</Name>
+    <Assembly>PDFExport\PDFExport.dll</Assembly>
+    <AddInId>B7E4C91A-3F52-4D8E-9A16-C8F0E2B41D77</AddInId>
+    <FullClassName>PDFExport.App</FullClassName>
+    <VendorId>EGIS</VendorId>
+    <VendorDescription>PDF/DWG Exporter for Revit</VendorDescription>
+  </AddIn>
+</RevitAddIns>
